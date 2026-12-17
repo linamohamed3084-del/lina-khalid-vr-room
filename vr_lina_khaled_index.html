@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Room with A-Frame</title>
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: Arial, sans-serif; }
+    .hint { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 10; width: max-content; max-width: 90%; padding: 9px 12px; border-radius: 9px; background: rgba(28,41,38,.78); color: white; font-size: 12px; text-align: center; pointer-events: none; }
+    .pad { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 16px; z-index: 10; display: grid; grid-template-columns: repeat(3, 56px); grid-auto-rows: 50px; gap: 5px; user-select: none; -webkit-user-select: none; }
+    .pad button { background: rgba(33,54,48,.8); border: 1px solid rgba(255,255,255,.65); border-radius: 12px; color: white; font-size: 22px; font-weight: bold; touch-action: none; cursor: pointer; }
+    .pad button:active { background: #ad742e; }
+    #up { grid-area: 1 / 2; }
+    #left { grid-area: 2 / 1; }
+    #down { grid-area: 2 / 2; }
+    #right { grid-area: 2 / 3; }
+    .pad #reset { grid-area: 3 / 2; font-size: 12px; }
+    /* زرار VR */
+    #vr { position: fixed; right: 16px; bottom: 16px; z-index: 10000; width: 80px; height: 50px; background: rgba(33,54,48,.9); border: 2px solid white; border-radius: 12px; color: white; font-size: 22px; font-weight: bold; cursor: pointer; }
+    .a-enter-vr { display: none !important; }
+    /* وضع النظارة */
+    .divider { display: none; position: fixed; left: calc(50% - 1.5px); bottom: 0; width: 3px; height: 43%; background: white; z-index: 10; pointer-events: none; }
+    body.cardboard .divider { display: block; }
+    body.cardboard .hint, body.cardboard .pad { display: none; }
+    body.cardboard #vr { top: 8px; right: 8px; bottom: auto; width: 36px; height: 36px; font-size: 16px; opacity: .6; }
+  </style>
+  <script>
+    // الحركة بالزراير على الشاشة أو W A S D أو أسهم الكيبورد
+    AFRAME.registerComponent('room-movement', {
+      init: function () {
+        const pressed = this.pressed = new Set();
+        const keys = { w: 'up', s: 'down', a: 'left', d: 'right', arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right' };
+
+        window.addEventListener('keydown', e => { const k = keys[e.key.toLowerCase()]; if (k) pressed.add(k); });
+        window.addEventListener('keyup', e => pressed.delete(keys[e.key.toLowerCase()]));
+        window.addEventListener('blur', () => pressed.clear());
+
+        ['up', 'down', 'left', 'right'].forEach(id => {
+          const button = document.getElementById(id);
+          button.addEventListener('pointerdown', () => pressed.add(id));
+          ['pointerup', 'pointerleave', 'pointercancel'].forEach(name =>
+            button.addEventListener(name, () => pressed.delete(id)));
+        });
+
+        document.getElementById('reset').addEventListener('click', () => this.el.object3D.position.set(0, 1.6, 0));
+      },
+      tick: function (time, delta) {
+        const x = this.pressed.has('right') - this.pressed.has('left');
+        const z = this.pressed.has('up') - this.pressed.has('down');
+        if (!x && !z) return;
+
+        // الاتجاه اللي الكاميرا بتبص عليه (يمين وشمال بس)
+        const angle = this.el.object3D.rotation.y;
+        const step = 1.7 * Math.min(delta, 50) / 1000 / Math.hypot(x, z);
+        this.el.object3D.position.x += (x * Math.cos(angle) - z * Math.sin(angle)) * step;
+        this.el.object3D.position.z += (-x * Math.sin(angle) - z * Math.cos(angle)) * step;
+      }
+    });
+  </script>
+</head>
+<body>
+  <div class="hint">Drag to look around · Hold arrows to walk · On desktop: W A S D</div>
+  <div class="pad">
+    <button id="up" aria-label="Move forward">↑</button>
+    <button id="left" aria-label="Move left">←</button>
+    <button id="down" aria-label="Move backward">↓</button>
+    <button id="right" aria-label="Move right">→</button>
+    <button id="reset">RESET</button>
+  </div>
+  <button id="vr" aria-label="VR">VR</button>
+  <div class="divider"></div>
+  <a-scene background="color: #D9E8F0">
+    <a-box position="0 -0.05 -2" width="5" height="0.1" depth="4" color="#D8C2A8"></a-box>
+    <a-box position="0 1.5 -4" width="5" height="3" depth="0.1" color="#F0E6D2"></a-box>
+    <a-box position="-2.5 1.5 -2" width="0.1" height="3" depth="4" color="#D5D8DC"></a-box>
+    <a-box position="2.5 1.5 -2" width="0.1" height="3" depth="4" color="#D5D8DC"></a-box>
+    <!-- الكنبة -->
+    <a-entity id="sofa" position="1.9 0 -2.8" rotation="0 -90 0">
+      <a-box position="0 0.3 0" width="2" height="0.3" depth="0.9" color="#287D8E"></a-box>
+      <a-box position="0 0.7 -0.35" width="2" height="0.5" depth="0.2" color="#287D8E"></a-box>
+      <a-box position="-0.9 0.575 0.1" width="0.2" height="0.25" depth="0.7" color="#1F6675"></a-box>
+      <a-box position="0.9 0.575 0.1" width="0.2" height="0.25" depth="0.7" color="#1F6675"></a-box>
+      <a-box position="-0.4 0.51 0.1" width="0.78" height="0.12" depth="0.7" color="#3A98A9"></a-box>
+      <a-box position="0.4 0.51 0.1" width="0.78" height="0.12" depth="0.7" color="#3A98A9"></a-box>
+      <a-box position="-0.9 0.075 -0.35" width="0.1" height="0.15" depth="0.1" color="#195461"></a-box>
+      <a-box position="0.9 0.075 -0.35" width="0.1" height="0.15" depth="0.1" color="#195461"></a-box>
+      <a-box position="-0.9 0.075 0.35" width="0.1" height="0.15" depth="0.1" color="#195461"></a-box>
+      <a-box position="0.9 0.075 0.35" width="0.1" height="0.15" depth="0.1" color="#195461"></a-box>
+    </a-entity>
+
+    <!-- التلفزيون والترابيزة -->
+    <a-entity id="tv">
+      <a-box position="-2.2 0.25 -2.8" width="0.45" height="0.5" depth="1.8" color="#8A6242"></a-box>
+      <a-box position="-2.4 1.25 -2.8" width="0.08" height="0.9" depth="1.6" color="#111111"></a-box>
+      <a-box position="-2.355 1.25 -2.8" width="0.01" height="0.8" depth="1.5" material="shader: flat; color: #4A7FB5"></a-box>
+    </a-entity>
+    <a-camera position="0 1.6 0" look-controls="magicWindowTrackingEnabled: false" room-movement></a-camera>
+  </a-scene>
+
+  <script>
+    // زرار VR: يقسم الشاشة لعينين بشكل عدسات النظارة
+    (function () {
+      const scene = document.querySelector('a-scene');
+      const button = document.getElementById('vr');
+      let active = false, ready = false;
+
+      function prepareRenderer() {
+        const THREE = AFRAME.THREE;
+        const renderer = scene.renderer;
+        const draw = renderer.render;
+        const size = new THREE.Vector2();
+
+        const stereo = new THREE.StereoCamera();
+        stereo.aspect = 0.5; // كل عين واخدة نص الشاشة
+
+        const target = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+        target.texture.colorSpace = THREE.SRGBColorSpace;
+
+        // تقويس الصورة زي عدسات النظارة
+        const material = new THREE.ShaderMaterial({
+          uniforms: { map: { value: target.texture } },
+          depthTest: false,
+          depthWrite: false,
+          vertexShader: `
+            varying vec2 vUv;
+            void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+          fragmentShader: `
+            uniform sampler2D map;
+            varying vec2 vUv;
+            void main() {
+              vec2 p = vUv * 2.0 - 1.0;
+              vec2 q = p * 0.93 * (1.0 + 0.18 * dot(p, p));
+              if (max(abs(q.x), abs(q.y)) > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+              gl_FragColor = texture2D(map, q * 0.5 + 0.5);
+              #include <colorspace_fragment>
+            }`
+        });
+        const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+        quad.frustumCulled = false;
+        const flatCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+        renderer.render = function (world, camera) {
+          if (!active || world !== scene.object3D) return draw.call(this, world, camera);
+
+          this.getSize(size);
+          const half = size.x / 2;
+          const ratio = this.getPixelRatio();
+          target.setSize(Math.floor(half * ratio), Math.floor(size.y * ratio));
+          world.updateMatrixWorld();
+          stereo.update(camera);
+
+          [stereo.cameraL, stereo.cameraR].forEach((eye, i) => {
+            this.setRenderTarget(target);
+            draw.call(this, world, eye);
+            this.setRenderTarget(null);
+            this.setViewport(i * half, 0, half, size.y);
+            this.setScissor(i * half, 0, half, size.y);
+            this.setScissorTest(true);
+            draw.call(this, quad, flatCamera);
+          });
+
+          this.setScissorTest(false);
+          this.setViewport(0, 0, size.x, size.y);
+        };
+      }
+
+      function setMode(on) {
+        active = on;
+        document.body.classList.toggle('cardboard', on);
+        button.textContent = on ? '✕' : 'VR';
+        // حركة الراس بحساسات الموبايل
+        const camera = scene.camera.el;
+        camera.setAttribute('look-controls', 'magicWindowTrackingEnabled', on);
+        const sensors = camera.components['look-controls'].magicWindowControls;
+        if (sensors) sensors.enabled = on;
+      }
+
+      button.addEventListener('click', () => {
+        // نظارات VR الحقيقية (زي Quest) تفضل على الوضع الأصلي
+        if (AFRAME.utils.device.isMobileVR()) return scene.enterVR();
+
+        if (active) {
+          setMode(false);
+          if (document.fullscreenElement) document.exitFullscreen();
+          return;
+        }
+        if (!ready) { prepareRenderer(); ready = true; }
+
+        // الآيفون لازم يطلب إذن الحساسات
+        const motion = window.DeviceOrientationEvent;
+        if (motion && motion.requestPermission) motion.requestPermission().catch(() => {});
+
+        const page = document.documentElement;
+        if (page.requestFullscreen) {
+          page.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => {});
+        }
+        setMode(true);
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && active) setMode(false);
+      });
+    })();
+  </script>
+</body>
+</html>
